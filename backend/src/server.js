@@ -13,6 +13,9 @@ const warehouseArchivesRoutes = require('./routes/warehouseArchives.routes');
 const shippsRoutes = require('./routes/shipps.routes');
 const dyfCashregistersRoutes = require('./routes/dyfCashregisters.routes');
 const managerRoutes = require('./routes/manager.routes');
+const { attachAuthContext, requireRoles } = require('./middleware/authz');
+// const shippsRoutes = require('./routes/shipps.routes');
+
 
 const app = express();
 const port = Number(process.env.PORT || 3000);

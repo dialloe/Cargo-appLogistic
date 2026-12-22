@@ -19,6 +19,14 @@ const ALLOWED_MIME = [
   'image/svg+xml'
 ];
 
+const extractList = (payload, keys = []) => {
+  if (Array.isArray(payload)) return payload;
+  for (const key of keys) {
+    if (Array.isArray(payload?.[key])) return payload[key];
+  }
+  return [];
+};
+
 const normalizeRoles = (rolesData) => {
   const source =
     Array.isArray(rolesData) && rolesData.length > 0
@@ -41,6 +49,48 @@ const normalizeRoles = (rolesData) => {
   return uniqueByName.size > 0
     ? Array.from(uniqueByName.values())
     : IDENTITY_ROLES.map((name) => ({ id: name, name }));
+};
+
+const parseRolesList = (user) => {
+  const raw =
+    user?.roles ?? user?.Roles ?? user?.roleName ?? user?.RoleName ?? [];
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) =>
+        typeof item === 'string' ? item : item?.name ?? item?.Name ?? ''
+      )
+      .map((s) => String(s).trim())
+      .filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const getUserPrimarySiteId = (user) => {
+  const direct =
+    user?.siteId ??
+    user?.SiteId ??
+    user?.defaultSiteId ??
+    user?.DefaultSiteId;
+  if (direct !== null && direct !== undefined && direct !== '') {
+    return String(direct);
+  }
+  const list =
+    user?.siteIds ?? user?.SiteIds ?? user?.sites ?? user?.Sites ?? [];
+  if (Array.isArray(list) && list.length > 0) {
+    const first = list[0];
+    const id =
+      typeof first === 'object'
+        ? first?.siteId ?? first?.SiteId ?? first?.id ?? first?.Id
+        : first;
+    return id !== null && id !== undefined && id !== '' ? String(id) : '';
+  }
+  return '';
 };
 
 const readImageFileAsDataUrl = (file, onError) =>
@@ -143,7 +193,12 @@ export function AdminSettingsPage() {
       setSelectedSiteId(id);
       setSiteBranding({
         appTitle:
-          target.appTitle || target.AppTitle || settings.appTitle || 'Cargo Hub',
+          target.appTitle ||
+          target.AppTitle ||
+          target.name ||
+          target.Name ||
+          settings.appTitle ||
+          'Cargo Hub',
         freightSubtitle:
           target.freightSubtitle ??
           target.FreightSubtitle ??
@@ -166,15 +221,25 @@ export function AdminSettingsPage() {
             : Promise.resolve(null)
         ]);
 
-        const roleList = normalizeRoles(rolesData);
-        const userList = Array.isArray(usersData) ? usersData : [];
-        let siteList = Array.isArray(siteBrandingsData)
-          ? siteBrandingsData
+        const roleList = normalizeRoles(
+          extractList(rolesData, ['roles', 'items', 'data'])
+        );
+        const userList = extractList(usersData, ['users', 'items', 'data']);
+
+        let siteList = siteBrandingsData
+          ? extractList(siteBrandingsData, ['sites', 'items', 'data'])
           : null;
 
-        if (!siteList && crudApi.listSites) {
+        if ((!siteList || siteList.length === 0) && crudApi.listSites) {
           const rawSites = await crudApi.listSites().catch(() => []);
-          siteList = Array.isArray(rawSites) ? rawSites : [];
+          const fallbackSites = extractList(rawSites, [
+            'sites',
+            'items',
+            'data'
+          ]);
+          if (fallbackSites.length > 0) {
+            siteList = fallbackSites;
+          }
         }
         siteList = siteList || [];
 
@@ -195,13 +260,9 @@ export function AdminSettingsPage() {
 
   const managerUsers = useMemo(
     () =>
-      users.filter((u) => {
-        const r = u.roles || u.Roles || [];
-        return (
-          Array.isArray(r) &&
-          r.some((x) => String(x).toLowerCase() === 'manager')
-        );
-      }),
+      users.filter((u) =>
+        parseRolesList(u).some((role) => role.toLowerCase() === 'manager')
+      ),
     [users]
   );
 
@@ -385,8 +446,8 @@ export function AdminSettingsPage() {
   };
 
   const handleDeleteUser = async (u) => {
-    const userId = u.id || u.Id;
-    const userName = u.userName || u.UserName || userId;
+    const userId = u.id ?? u.Id;
+    const userName = u.userName ?? u.UserName ?? userId;
     if (!userId) return;
 
     const confirmed = window.confirm(
@@ -502,10 +563,10 @@ export function AdminSettingsPage() {
                   {lang === 'en' ? '— Select —' : '— Choisir —'}
                 </option>
                 {managerUsers.map((u) => {
-                  const id = u.id || u.Id;
+                  const id = u.id ?? u.Id;
                   return (
                     <option key={id} value={id}>
-                      {u.userName || u.UserName} ({u.email || u.Email})
+                      {u.userName ?? u.UserName} ({u.email ?? u.Email})
                     </option>
                   );
                 })}
@@ -602,12 +663,8 @@ export function AdminSettingsPage() {
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <th style={styles.th}>
-                    {lang === 'en' ? 'Code' : 'Code'}
-                  </th>
-                  <th style={styles.th}>
-                    {lang === 'en' ? 'Name' : 'Nom'}
-                  </th>
+                  <th style={styles.th}>Code</th>
+                  <th style={styles.th}>{lang === 'en' ? 'Name' : 'Nom'}</th>
                   <th style={styles.th}>Manager</th>
                   <th style={styles.th}>
                     {lang === 'en' ? 'Actions' : 'Actions'}
@@ -622,7 +679,11 @@ export function AdminSettingsPage() {
                       <td style={styles.td}>{s.code ?? s.Code}</td>
                       <td style={styles.td}>{s.name ?? s.Name}</td>
                       <td style={styles.td}>
-                        {s.managerUserName || s.ManagerUserName || '—'}
+                        {s.managerUserName ??
+                          s.ManagerUserName ??
+                          s.managerUserId ??
+                          s.ManagerUserId ??
+                          '—'}
                       </td>
                       <td style={styles.td}>
                         <button
@@ -665,9 +726,7 @@ export function AdminSettingsPage() {
           <>
             <div style={styles.grid}>
               <label style={styles.field}>
-                <span style={styles.label}>
-                  {lang === 'en' ? 'Site' : 'Site'}
-                </span>
+                <span style={styles.label}>Site</span>
                 <select
                   value={selectedSiteId}
                   onChange={(e) => handleSelectSiteForBranding(e.target.value)}
@@ -907,72 +966,96 @@ export function AdminSettingsPage() {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => {
-                const id = u.id || u.Id;
-                const rolesList = u.roles || u.Roles;
-                const currentRole = Array.isArray(rolesList)
-                  ? rolesList[0] || ''
-                  : '';
-                const currentSiteId = u.siteId ? String(u.siteId) : '';
+              {users.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={styles.td}>
+                    {lang === 'en'
+                      ? 'No users found.'
+                      : 'Aucun utilisateur trouvé.'}
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => {
+                  const id = u.id ?? u.Id;
+                  const parsedRoles = parseRolesList(u);
+                  const currentRole = parsedRoles[0] || '';
+                  const currentSiteId = getUserPrimarySiteId(u);
+                  const hasUnknownRole =
+                    currentRole &&
+                    !roleOptions.some(
+                      (r) =>
+                        String(r.value).toLowerCase() ===
+                        currentRole.toLowerCase()
+                    );
 
-                return (
-                  <tr key={id}>
-                    <td style={styles.td}>{u.userName || u.UserName}</td>
-                    <td style={styles.td}>{u.email || u.Email}</td>
-                    <td style={styles.td}>
-                      <select
-                        value={currentRole}
-                        disabled={updatingUserId === id || deletingUserId === id}
-                        onChange={(e) =>
-                          handleUpdateUser(id, e.target.value, currentSiteId)
-                        }
-                        style={styles.selectSmall}
-                      >
-                        <option value="">—</option>
-                        {roleOptions.map((r) => (
-                          <option key={r.id} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td style={styles.td}>
-                      <select
-                        value={currentSiteId}
-                        disabled={updatingUserId === id || deletingUserId === id}
-                        onChange={(e) =>
-                          handleUpdateUser(id, currentRole, e.target.value)
-                        }
-                        style={styles.selectSmall}
-                      >
-                        <option value="">—</option>
-                        {sites.map((s) => {
-                          const sid = String(s.siteId ?? s.SiteId);
-                          return (
-                            <option key={sid} value={sid}>
-                              {s.name ?? s.Name}
+                  return (
+                    <tr key={id}>
+                      <td style={styles.td}>{u.userName ?? u.UserName}</td>
+                      <td style={styles.td}>{u.email ?? u.Email}</td>
+                      <td style={styles.td}>
+                        <select
+                          value={currentRole}
+                          disabled={
+                            updatingUserId === id || deletingUserId === id
+                          }
+                          onChange={(e) =>
+                            handleUpdateUser(id, e.target.value, currentSiteId)
+                          }
+                          style={styles.selectSmall}
+                        >
+                          <option value="">—</option>
+                          {hasUnknownRole && (
+                            <option value={currentRole}>{currentRole}</option>
+                          )}
+                          {roleOptions.map((r) => (
+                            <option key={r.id} value={r.value}>
+                              {r.label}
                             </option>
-                          );
-                        })}
-                      </select>
-                    </td>
-                    <td style={styles.td}>
-                      <button
-                        type="button"
-                        disabled={deletingUserId === id || updatingUserId === id}
-                        onClick={() => handleDeleteUser(u)}
-                        style={styles.dangerButton}
-                      >
-                        {deletingUserId === id
-                          ? '...'
-                          : lang === 'en'
-                            ? 'Delete'
-                            : 'Supprimer'}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+                          ))}
+                        </select>
+                      </td>
+                      <td style={styles.td}>
+                        <select
+                          value={currentSiteId}
+                          disabled={
+                            updatingUserId === id || deletingUserId === id
+                          }
+                          onChange={(e) =>
+                            handleUpdateUser(id, currentRole, e.target.value)
+                          }
+                          style={styles.selectSmall}
+                        >
+                          <option value="">—</option>
+                          {sites.map((s) => {
+                            const sid = String(s.siteId ?? s.SiteId);
+                            return (
+                              <option key={sid} value={sid}>
+                                {s.name ?? s.Name}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </td>
+                      <td style={styles.td}>
+                        <button
+                          type="button"
+                          disabled={
+                            deletingUserId === id || updatingUserId === id
+                          }
+                          onClick={() => handleDeleteUser(u)}
+                          style={styles.dangerButton}
+                        >
+                          {deletingUserId === id
+                            ? '...'
+                            : lang === 'en'
+                              ? 'Delete'
+                              : 'Supprimer'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -994,7 +1077,12 @@ const styles = {
     padding: 16,
     marginBottom: 20
   },
-  cardTitle: { marginTop: 0, marginBottom: 12, fontSize: 16, color: '#0f172a' },
+  cardTitle: {
+    marginTop: 0,
+    marginBottom: 12,
+    fontSize: 16,
+    color: '#0f172a'
+  },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
@@ -1006,9 +1094,24 @@ const styles = {
     padding: '8px 10px',
     borderRadius: 6,
     border: '1px solid #cbd5e1',
-    fontSize: 13.5
+    fontSize: 14,
+    color: '#0f172a',
+    backgroundColor: '#ffffff'
   },
-  fileInput: { paddingTop: 4, fontSize: 13 },
+  fileInput: {
+    padding: '6px 0',
+    fontSize: 13,
+    color: '#334155'
+  },
+  selectSmall: {
+    padding: '6px 8px',
+    borderRadius: 6,
+    border: '1px solid #cbd5e1',
+    fontSize: 13,
+    color: '#0f172a',
+    backgroundColor: '#ffffff',
+    minWidth: 140
+  },
   logoPreviewRow: {
     display: 'flex',
     alignItems: 'center',
@@ -1017,57 +1120,65 @@ const styles = {
   },
   logoPreview: {
     height: 48,
+    width: 'auto',
+    maxWidth: 180,
     objectFit: 'contain',
     border: '1px solid #e2e8f0',
     borderRadius: 6,
     padding: 4,
     backgroundColor: '#f8fafc'
   },
-  actionsRow: { marginTop: 14, display: 'flex', justifyContent: 'flex-end' },
+  actionsRow: {
+    marginTop: 14,
+    display: 'flex',
+    justifyContent: 'flex-end',
+    gap: 8
+  },
   primaryButton: {
+    padding: '8px 16px',
+    borderRadius: 6,
+    border: 'none',
     backgroundColor: '#1d4ed8',
     color: '#ffffff',
-    border: 'none',
-    borderRadius: 6,
-    padding: '8px 16px',
     fontWeight: 600,
     cursor: 'pointer'
   },
   successButton: {
-    backgroundColor: '#16a34a',
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: 6,
     padding: '8px 16px',
-    fontWeight: 600,
-    cursor: 'pointer'
-  },
-  dangerButton: {
-    backgroundColor: '#dc2626',
-    color: '#ffffff',
-    border: 'none',
     borderRadius: 6,
-    padding: '6px 12px',
-    fontSize: 12.5,
+    border: 'none',
+    backgroundColor: '#047857',
+    color: '#ffffff',
     fontWeight: 600,
     cursor: 'pointer'
   },
   secondaryButton: {
-    backgroundColor: '#f1f5f9',
-    color: '#0f172a',
-    border: '1px solid #cbd5e1',
-    borderRadius: 6,
     padding: '6px 12px',
+    borderRadius: 6,
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#f8fafc',
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: 'pointer'
+  },
+  dangerButton: {
+    padding: '6px 12px',
+    borderRadius: 6,
+    border: 'none',
+    backgroundColor: '#dc2626',
+    color: '#ffffff',
+    fontSize: 12.5,
     fontWeight: 600,
     cursor: 'pointer'
   },
   table: { width: '100%', borderCollapse: 'collapse' },
   th: {
     textAlign: 'left',
-    padding: '8px 10px',
+    padding: 8,
     borderBottom: '1px solid #cbd5e1',
-    color: '#334155',
-    fontSize: 13
+    fontSize: 13,
+    color: '#334155'
   },
   td: {
     padding: '8px 10px',
