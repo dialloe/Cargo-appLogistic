@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { LoginPage } from './components/LoginPage';
 import { CrudManager } from './components/CrudManager';
 import { AppHeader } from './components/AppHeader';
@@ -6,7 +6,7 @@ import { AppFooter } from './components/AppFooter';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { ManagerUsersPage } from './pages/ManagerUsersPage';
 import { useLanguage } from './context/LanguageContext';
-import { AppSettingsProvider } from './context/AppSettingsContext';
+import { AppSettingsProvider, useAppSettings } from './context/AppSettingsContext';
 
 const ENTITIES = {
   warehouses: {
@@ -45,7 +45,7 @@ const ENTITIES = {
       { name: 'CUSTOMERTEL', label: 'Tél. client' },
       { name: 'DESCRIPTION', label: 'Description' }
     ]
-  },
+  }
   // assignes: {
   //   resource: 'assignes',
   //   idField: 'AssigneId',
@@ -82,23 +82,35 @@ const ENTITIES = {
   //     { name: 'Status', label: 'Statut' }
   //   ]
   // }
-};function getRoles(user) {
+};
+
+function readStoredUser() {
+  try {
+    const saved = localStorage.getItem('cargo_logistic_user');
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+function getRoles(user) {
   if (!user) return [];
   const root = user?.user && typeof user.user === 'object' ? user.user : user;
   const raw = root?.roles ?? user?.roles ?? [];
   return Array.isArray(raw) ? raw.map((r) => String(r).trim()) : [];
 }
 
-function AppContent() {
+function getUserSiteId(user) {
+  if (!user) return undefined;
+  const root = user?.user && typeof user.user === 'object' ? user.user : user;
+  const raw = root?.siteId ?? root?.SiteId ?? user?.siteId ?? user?.SiteId;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function AppContent({ user, onLoginSuccess, onLogout }) {
   const { t, lang } = useLanguage();
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cargo_logistic_user');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const { refreshSettings, setActiveSiteId } = useAppSettings();
   const [activeKey, setActiveKey] = useState('warehouses');
 
   const roles = useMemo(() => getRoles(user), [user]);
@@ -126,15 +138,44 @@ function AppContent() {
     return base;
   }, [isAdmin, isManager, lang, t.admin?.navLabel]);
 
+  useEffect(() => {
+    const siteId = getUserSiteId(user);
+    if (siteId && typeof setActiveSiteId === 'function') {
+      setActiveSiteId(siteId);
+    }
+    if (typeof refreshSettings === 'function') {
+      refreshSettings(siteId);
+    }
+  }, [user, refreshSettings, setActiveSiteId]);
+
+  const handleLoginSuccess = useCallback(
+    async (loggedUser) => {
+      onLoginSuccess(loggedUser);
+      setActiveKey('warehouses');
+      const siteId = getUserSiteId(loggedUser);
+      if (siteId && typeof setActiveSiteId === 'function') {
+        setActiveSiteId(siteId);
+      }
+      if (typeof refreshSettings === 'function') {
+        await refreshSettings(siteId);
+      }
+    },
+    [onLoginSuccess, refreshSettings, setActiveSiteId]
+  );
+
+  const handleLogoutClick = useCallback(async () => {
+    onLogout();
+    setActiveKey('warehouses');
+    if (typeof setActiveSiteId === 'function') {
+      setActiveSiteId(null);
+    }
+    if (typeof refreshSettings === 'function') {
+      await refreshSettings(null);
+    }
+  }, [onLogout, refreshSettings, setActiveSiteId]);
+
   if (!user) {
-    return (
-      <LoginPage
-        onLoginSuccess={(loggedUser) => {
-          setUser(loggedUser);
-          setActiveKey('warehouses');
-        }}
-      />
-    );
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
   const safeActiveKey =
@@ -149,12 +190,6 @@ function AppContent() {
   const current = ENTITIES[safeActiveKey];
   const currentTitle = current ? t.entities?.[safeActiveKey]?.title || current.title : '';
 
-  const handleLogout = () => {
-    localStorage.removeItem('cargo_logistic_user');
-    setUser(null);
-    setActiveKey('warehouses');
-  };
-
   return (
     <main style={styles.appShell}>
       <AppHeader
@@ -162,7 +197,7 @@ function AppContent() {
         entities={headerEntities}
         activeKey={safeActiveKey}
         onSelectEntity={setActiveKey}
-        onLogout={handleLogout}
+        onLogout={handleLogoutClick}
       />
 
       <div style={styles.pageContentWrapper}>
@@ -172,16 +207,15 @@ function AppContent() {
           ) : safeActiveKey === 'team' && (isManager || isAdmin) ? (
             <ManagerUsersPage user={user} />
           ) : (
-          <CrudManager
-            user={user}
-            resource={current.resource}
-            idField={current.idField}
-            fields={current.fields}
-            title={currentTitle}
-            showIdColumn={!['warehouses', 'shipps'].includes(safeActiveKey)}
-            onNavigate={setActiveKey}
-          />
-
+            <CrudManager
+              user={user}
+              resource={current.resource}
+              idField={current.idField}
+              fields={current.fields}
+              title={currentTitle}
+              showIdColumn={!['warehouses', 'shipps'].includes(safeActiveKey)}
+              onNavigate={setActiveKey}
+            />
           )}
         </div>
       </div>
@@ -191,9 +225,21 @@ function AppContent() {
 }
 
 export default function App() {
+  const [user, setUser] = useState(() => readStoredUser());
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('cargo_logistic_user');
+    localStorage.removeItem('cargo_hub_active_site_id');
+    setUser(null);
+  }, []);
+
   return (
-    <AppSettingsProvider>
-      <AppContent />
+    <AppSettingsProvider user={user}>
+      <AppContent
+        user={user}
+        onLoginSuccess={setUser}
+        onLogout={handleLogout}
+      />
     </AppSettingsProvider>
   );
 }

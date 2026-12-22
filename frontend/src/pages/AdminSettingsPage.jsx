@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
-import { useAppSettings } from '../context/AppSettingsContext';
+import { useAppSettings, resolveAssetUrl } from '../context/AppSettingsContext';
 import { crudApi } from '../services/api';
 
 const IDENTITY_ROLES = [
@@ -93,6 +93,13 @@ const getUserPrimarySiteId = (user) => {
   return '';
 };
 
+const withCacheBust = (url, version) => {
+  if (!url) return '';
+  if (/^(data:|blob:)/i.test(url) || !version) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}v=${encodeURIComponent(version)}`;
+};
+
 const readImageFileAsDataUrl = (file, onError) =>
   new Promise((resolve) => {
     if (!ALLOWED_MIME.includes(file.type)) {
@@ -114,11 +121,12 @@ const readImageFileAsDataUrl = (file, onError) =>
 export function AdminSettingsPage() {
   const { lang, t } = useLanguage();
   const tr = t.admin || {};
-  const { settings } = useAppSettings();
+  const { settings, setActiveSiteId, refreshSettings } = useAppSettings();
 
   // Sites & Brandings par site
   const [sites, setSites] = useState([]);
   const [selectedSiteId, setSelectedSiteId] = useState('');
+  const [logoVersion, setLogoVersion] = useState(0);
   const [siteBranding, setSiteBranding] = useState({
     appTitle: settings.appTitle || 'Cargo Hub',
     freightSubtitle: settings.freightSubtitle || '',
@@ -279,6 +287,11 @@ export function AdminSettingsPage() {
     [roles, tr.roleLabels]
   );
 
+  const previewLogoSrc = useMemo(() => {
+    const resolved = resolveAssetUrl(siteBranding.logoUrl);
+    return withCacheBust(resolved, logoVersion);
+  }, [siteBranding.logoUrl, logoVersion]);
+
   const handleSelectSiteForBranding = (id) => {
     setError('');
     setFeedback('');
@@ -304,11 +317,23 @@ export function AdminSettingsPage() {
     setFeedback('');
     setSavingSiteBranding(true);
     try {
-      await crudApi.saveSiteBranding(selectedSiteId, {
+      const saved = await crudApi.saveSiteBranding(selectedSiteId, {
         appTitle: siteBranding.appTitle.trim() || 'Cargo Hub',
         freightSubtitle: siteBranding.freightSubtitle.trim(),
         logoUrl: siteBranding.logoUrl
       });
+
+      const nextLogoUrl = saved?.logoUrl ?? saved?.LogoUrl ?? siteBranding.logoUrl;
+      setSiteBranding((prev) => ({ ...prev, logoUrl: nextLogoUrl }));
+      setLogoVersion((v) => v + 1);
+
+      if (typeof setActiveSiteId === 'function') {
+        setActiveSiteId(Number(selectedSiteId));
+      }
+      if (typeof refreshSettings === 'function') {
+        await refreshSettings(Number(selectedSiteId));
+      }
+
       setFeedback(
         lang === 'en'
           ? 'Site branding and logo saved.'
@@ -388,6 +413,9 @@ export function AdminSettingsPage() {
       const nextSelected =
         String(selectedSiteId) === String(siteId) ? '' : selectedSiteId;
       await loadAll(nextSelected);
+      if (typeof refreshSettings === 'function') {
+        await refreshSettings(nextSelected || undefined);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -794,10 +822,10 @@ export function AdminSettingsPage() {
               </label>
             </div>
 
-            {siteBranding.logoUrl && (
+            {previewLogoSrc && (
               <div style={styles.logoPreviewRow}>
                 <img
-                  src={siteBranding.logoUrl}
+                  src={previewLogoSrc}
                   alt={siteBranding.appTitle || 'Site logo'}
                   style={styles.logoPreview}
                 />
@@ -1181,7 +1209,7 @@ const styles = {
     color: '#334155'
   },
   td: {
-    padding: '8px 10px',
+    padding: 8,
     borderBottom: '1px solid #e2e8f0',
     fontSize: 13.5,
     color: '#0f172a'

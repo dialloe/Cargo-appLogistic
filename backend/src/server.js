@@ -13,9 +13,6 @@ const warehouseArchivesRoutes = require('./routes/warehouseArchives.routes');
 const shippsRoutes = require('./routes/shipps.routes');
 const dyfCashregistersRoutes = require('./routes/dyfCashregisters.routes');
 const managerRoutes = require('./routes/manager.routes');
-const { attachAuthContext, requireRoles } = require('./middleware/authz');
-// const shippsRoutes = require('./routes/shipps.routes');
-
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -44,11 +41,42 @@ app.use((err, req, res, next) => {
   return next(err);
 });
 
-// 2. Dossier statique pour les logos uploadés (si présent)
-const uploadsDir = path.join(__dirname, 'uploads');
-if (fs.existsSync(uploadsDir)) {
-  app.use('/uploads', express.static(uploadsDir));
-}
+// 2. Dossier statique pour les logos uploadés (création garantie + anti-cache)
+const uploadsDir = path.resolve(__dirname, 'uploads');
+const logosDir = path.join(uploadsDir, 'logos');
+fs.mkdirSync(logosDir, { recursive: true });
+
+app.use(
+  '/uploads/logos',
+  (req, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  },
+  express.static(logosDir, {
+    etag: true,
+    lastModified: true,
+    maxAge: 0,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  })
+);
+
+app.use(
+  '/uploads',
+  (req, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  },
+  express.static(uploadsDir, {
+    etag: true,
+    lastModified: true,
+    maxAge: 0,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  })
+);
 
 // 3. Santé API + SQL Server
 app.get('/api/health', async (req, res) => {

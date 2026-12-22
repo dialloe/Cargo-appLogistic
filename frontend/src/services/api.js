@@ -1,22 +1,73 @@
 const rawBase = import.meta.env.VITE_API_URL || '';
 const API_BASE = rawBase.replace(/\/+$/, '');
+const STORAGE_USER_KEY = 'cargo_logistic_user';
+const STORAGE_ACTIVE_SITE_KEY = 'cargo_hub_active_site_id';
+
+export function getStoredUser() {
+  try {
+    const raw = localStorage.getItem(STORAGE_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 function getAuthToken() {
   try {
-    const raw = localStorage.getItem('cargo_logistic_user');
-    const parsed = raw ? JSON.parse(raw) : null;
-    if (!parsed || typeof parsed !== 'object') return '';
+    const parsed = getStoredUser();
+    if (parsed && typeof parsed === 'object') {
+      const fromUser =
+        parsed.token ||
+        parsed.accessToken ||
+        parsed.access_token ||
+        parsed.jwt ||
+        parsed.data?.token ||
+        '';
+      if (fromUser) return fromUser;
+    }
     return (
-      parsed.token ||
-      parsed.accessToken ||
-      parsed.access_token ||
-      parsed.jwt ||
-      parsed.data?.token ||
+      localStorage.getItem('token') ||
+      localStorage.getItem('accessToken') ||
+      sessionStorage.getItem('token') ||
       ''
     );
   } catch {
     return '';
   }
+}
+
+function getActiveSiteId() {
+  try {
+    const storedSite = localStorage.getItem(STORAGE_ACTIVE_SITE_KEY);
+    if (storedSite && Number.isInteger(Number(storedSite)) && Number(storedSite) > 0) {
+      return Number(storedSite);
+    }
+    const user = getStoredUser();
+    const userSite =
+      user?.siteId ??
+      user?.SiteId ??
+      user?.user?.siteId ??
+      user?.user?.SiteId ??
+      null;
+    if (userSite && Number.isInteger(Number(userSite)) && Number(userSite) > 0) {
+      return Number(userSite);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function buildQuery(params = {}) {
+  const entries = Object.entries(params).filter(
+    ([, value]) => value !== undefined && value !== null && value !== ''
+  );
+  if (entries.length === 0) return '';
+  const search = new URLSearchParams();
+  for (const [key, value] of entries) {
+    search.set(key, String(value));
+  }
+  return `?${search.toString()}`;
 }
 
 function buildUrl(path) {
@@ -58,13 +109,28 @@ function normalizeBody(body) {
 }
 
 export async function request(path, options = {}) {
-  const { skipAuth = false, headers: customHeaders, body: rawBody, ...rest } = options;
+  const {
+    skipAuth = false,
+    siteId,
+    headers: customHeaders,
+    body: rawBody,
+    ...rest
+  } = options;
+
   const token = skipAuth ? '' : getAuthToken();
   const { body, isFormData } = normalizeBody(rawBody);
+
+  const effectiveSiteId =
+    siteId !== undefined && siteId !== null && siteId !== ''
+      ? Number(siteId)
+      : getActiveSiteId();
 
   const headers = {
     ...(isFormData || body === undefined ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(effectiveSiteId && Number.isInteger(effectiveSiteId) && effectiveSiteId > 0
+      ? { 'X-Site-Id': String(effectiveSiteId) }
+      : {}),
     ...(customHeaders || {})
   };
 
@@ -87,28 +153,15 @@ export async function request(path, options = {}) {
   const text = await res.text();
   if (!text) return null;
 
-  if (contentType.includes('application/json') || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+  if (
+    contentType.includes('application/json') ||
+    text.trim().startsWith('{') ||
+    text.trim().startsWith('[')
+  ) {
     return JSON.parse(text);
   }
   return text;
 }
-export function getStoredUser() {
-  try {
-    const raw = localStorage.getItem('cargo_logistic_user');
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-// export function getStoredUser() {
-//   try {
-//     const raw = localStorage.getItem('cargo_logistic_user');
-//     return raw ? JSON.parse(raw) : null;
-//   } catch {
-//     return null;
-//   }
-// }
 
 export const authApi = {
   login: (credentials) =>
@@ -122,6 +175,16 @@ export const authApi = {
               username: String(credentials?.username ?? '').trim(),
               password: String(credentials?.password ?? '')
             }
+    }),
+  me: (siteId) =>
+    request(`/api/auth/me${buildQuery({ siteId })}`, {
+      method: 'GET',
+      siteId
+    }),
+  getBranding: (siteId) =>
+    request(`/api/auth/branding${buildQuery({ siteId })}`, {
+      method: 'GET',
+      siteId
     })
 };
 
@@ -138,9 +201,18 @@ export const crudApi = {
     request(`/api/${resource}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // Administration Cargo Hub
-  getSettings: () => request('/api/admin/settings'),
-  updateSettings: (payload) =>
-    request('/api/admin/settings', { method: 'PUT', body: payload }),
+  getSettings: (siteId) => authApi.getBranding(siteId),
+  updateSettings: (payload) => {
+    const siteId = payload?.siteId ?? payload?.SiteId ?? getActiveSiteId();
+    if (siteId) {
+      return request(`/api/admin/sites/${encodeURIComponent(siteId)}/branding`, {
+        method: 'PUT',
+        siteId,
+        body: payload
+      });
+    }
+    return request('/api/admin/settings', { method: 'PUT', body: payload });
+  },
   uploadLogo: (file) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -157,17 +229,15 @@ export const crudApi = {
       method: 'DELETE'
     }),
 
-    deleteManagerUser: (userId, siteId) =>
+  deleteManagerUser: (userId, siteId) =>
     request(
       `/api/manager/users/${encodeURIComponent(userId)}${buildQuery({ siteId })}`,
-      { method: 'DELETE' }
+      { method: 'DELETE', siteId }
     ),
 
- // Équipe du site (Manager / Admin)
-  listManagerUsers: (siteId) => {
-    const query = siteId ? `?siteId=${encodeURIComponent(siteId)}` : '';
-    return request(`/api/manager/users${query}`);
-  },
+  // Équipe du site (Manager / Admin)
+  listManagerUsers: (siteId) =>
+    request(`/api/manager/users${buildQuery({ siteId })}`, { siteId }),
   createManagerUser: (payload) =>
     request('/api/manager/users', {
       method: 'POST',
@@ -176,7 +246,8 @@ export const crudApi = {
 
   // Administration (Admin)
   listRoles: () => request('/api/admin/roles'),
-  listUsers: () => request('/api/admin/users'),
+  listUsers: (siteId) =>
+    request(`/api/admin/users${buildQuery({ siteId })}`, { siteId }),
   createUser: (payload) =>
     request('/api/admin/users', { method: 'POST', body: payload }),
   updateUserRole: (userId, payload) =>
@@ -194,9 +265,15 @@ export const crudApi = {
   createSite: (payload) =>
     request('/api/admin/sites', { method: 'POST', body: payload }),
   listSiteBrandings: () => request('/api/admin/site-brandings'),
+  getSiteBranding: (siteId) =>
+    request(`/api/admin/sites/${encodeURIComponent(siteId)}/branding`, {
+      method: 'GET',
+      siteId
+    }),
   saveSiteBranding: (siteId, payload) =>
     request(`/api/admin/sites/${encodeURIComponent(siteId)}/branding`, {
       method: 'PUT',
+      siteId,
       body: payload
     })
 };

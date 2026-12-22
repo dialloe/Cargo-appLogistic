@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
-import { useAppSettings } from '../context/AppSettingsContext';
+import { useAppSettings, resolveAssetUrl } from '../context/AppSettingsContext';
+
+const FALLBACK_LOGO = '/logo-dyf.png';
 
 function extractRoles(user) {
   if (!user) return [];
@@ -87,13 +89,38 @@ export function AppHeader({
   const logoutLabel =
     t.header?.logout || (lang === 'en' ? 'Logout' : 'Déconnexion');
 
+  const resolvedLogoUrl = useMemo(() => {
+    const rawLogo = settings?.logoUrl || settings?.LogoUrl || '';
+    return resolveAssetUrl(rawLogo) || FALLBACK_LOGO;
+  }, [settings?.logoUrl, settings?.LogoUrl]);
+
+  const [logoSrc, setLogoSrc] = useState(resolvedLogoUrl);
+
+  useEffect(() => {
+    setLogoSrc(resolvedLogoUrl);
+  }, [resolvedLogoUrl]);
+
+  const handleLogoError = () => {
+    if (logoSrc !== FALLBACK_LOGO) {
+      setLogoSrc(FALLBACK_LOGO);
+    }
+  };
+
+  const siteCode = String(settings?.siteCode || settings?.SiteCode || '').trim();
+  const siteName = String(settings?.siteName || settings?.SiteName || '').trim();
+  const siteBadgeText =
+    siteCode && siteName && siteCode.toLowerCase() !== siteName.toLowerCase()
+      ? `${siteCode} · ${siteName}`
+      : siteCode || siteName;
+
   return (
     <header style={styles.header}>
       <div style={styles.brandBlock}>
-        {settings?.logoUrl && (
+        {logoSrc && (
           <img
-            src={settings.logoUrl}
+            src={logoSrc}
             alt={settings?.appTitle || 'Cargo Hub'}
+            onError={handleLogoError}
             style={styles.logo}
           />
         )}
@@ -162,6 +189,15 @@ export function AppHeader({
 
         {user && userName && (
           <span style={styles.userName}>{userName}</span>
+        )}
+
+        {siteBadgeText && (
+          <span
+            style={styles.siteBadge}
+            title={siteName || siteCode}
+          >
+            {siteBadgeText}
+          </span>
         )}
 
         {typeof onLogout === 'function' && (
@@ -284,6 +320,16 @@ const styles = {
     color: '#f1f5f9',
     fontWeight: 600,
     fontSize: 12.5
+  },
+  siteBadge: {
+    padding: '3px 8px',
+    borderRadius: 999,
+    border: '1px solid rgba(59, 130, 246, 0.45)',
+    backgroundColor: 'rgba(37, 99, 235, 0.18)',
+    color: '#93c5fd',
+    fontSize: 11.5,
+    fontWeight: 600,
+    whiteSpace: 'nowrap'
   },
   logoutIconBtn: {
     width: 34,
