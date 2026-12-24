@@ -1130,7 +1130,7 @@ const styles = {
     padding: '6px 0',
     fontSize: 13,
     color: '#334155'
-  },
+  }, 
   selectSmall: {
     padding: '6px 8px',
     borderRadius: 6,
@@ -1138,7 +1138,7 @@ const styles = {
     fontSize: 13,
     color: '#0f172a',
     backgroundColor: '#ffffff',
-    minWidth: 140
+    minWidth: 140,
   },
   logoPreviewRow: {
     display: 'flex',
@@ -1213,11 +1213,5 @@ const styles = {
     borderBottom: '1px solid #e2e8f0',
     fontSize: 13.5,
     color: '#0f172a'
-  },
-  selectSmall: {
-    padding: '6px 8px',
-    borderRadius: 6,
-    border: '1px solid #cbd5e1',
-    fontSize: 13
   }
 };

@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { crudApi, getStoredUser } from '../services/api';
+import { crudApi } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { DeleteIcon, EditIcon } from './ActionIcons';
 import { canDeleteRecords } from '../utils/authRoles';
-// import { crudApi } from '../services/api';
 
 const APP_NAME = 'Cargo Hub';
 const APP_SLUG = 'cargo_hub';
-const DEFAULT_EXPORT_LIMIT = 50;
+const DEFAULT_EXPORT_LIMIT = 25;
+const PAGE_SIZE_OPTIONS = [15, 25, 50, 75,100];
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -19,7 +19,6 @@ const escapeHtml = (value) =>
 const formatDateByLang = (value, lang) => {
   if (value === null || value === undefined || value === '') return '';
   const str = String(value).trim();
-  // Format ISO / YYYY-MM-DD (évite les décalages de fuseau horaire)
   const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
   if (isoMatch) {
     const [, year, month, day] = isoMatch;
@@ -27,7 +26,6 @@ const formatDateByLang = (value, lang) => {
       ? `${day}/${month}/${year}`
       : `${day}/${month}/${year}`;
   }
-  // Objet Date ou chaîne parsable
   const parsed = value instanceof Date ? value : new Date(str);
   if (!Number.isNaN(parsed.getTime())) {
     const day = String(parsed.getDate()).padStart(2, '0');
@@ -43,13 +41,11 @@ const formatDateByLang = (value, lang) => {
 const toDateInputValue = (value) => {
   if (value === null || value === undefined || value === '') return '';
   const str = String(value).trim();
-  // Format ISO / SQL : "2026-12-19T14:30:00.000Z" ou "2026-12-19 14:30:00"
   const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (isoMatch) {
     const [, year, month, day] = isoMatch;
     return `${year}-${month}-${day}`;
   }
-  // Fallback si la date est dans un autre format parsable
   const parsed = value instanceof Date ? value : new Date(str);
   if (!Number.isNaN(parsed.getTime())) {
     const year = String(parsed.getFullYear());
@@ -74,26 +70,20 @@ export function CrudManager({
 }) {
   const { lang, t } = useLanguage();
 
-  // const effectiveUser = useMemo(() => user || getStoredUser(), [user]);
-  // const canDelete = useMemo(
-  //   () => canDeleteRecords(effectiveUser),
-  //   [effectiveUser]
-  // );
-
   const effectiveUser = useMemo(() => {
-  if (user) return user;
-  try {
-    const raw = localStorage.getItem('cargo_logistic_user');
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}, [user]);
+    if (user) return user;
+    try {
+      const raw = localStorage.getItem('cargo_logistic_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [user]);
 
-const canDelete = useMemo(
-  () => canDeleteRecords(effectiveUser),
-  [effectiveUser]
-);
+  const canDelete = useMemo(
+    () => canDeleteRecords(effectiveUser),
+    [effectiveUser]
+  );
 
   const initialExportLimit = useMemo(() => {
     if (
@@ -123,15 +113,14 @@ const canDelete = useMemo(
   const [editingId, setEditingId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Recherche globale dans le tableau principal (tous champs)
   const [tableSearch, setTableSearch] = useState('');
-
-  // Limite d'export modifiable directement depuis l'en-tête
   const [exportLimitInput, setExportLimitInput] = useState(
     String(initialExportLimit)
   );
 
-  // Popup de confirmation de suppression
+  const [pageSize, setPageSize] = useState(25);
+  const [currentPage, setCurrentPage] = useState(1);
+
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -178,6 +167,7 @@ const canDelete = useMemo(
     setDeleteTarget(null);
     setDeleting(false);
     setTableSearch('');
+    setCurrentPage(1);
     setExportLimitInput(String(initialExportLimit));
     setForm(buildEmptyForm());
     setSuccess('');
@@ -327,6 +317,22 @@ const canDelete = useMemo(
     });
   }, [items, fields, idField, tableSearch, formatCellValue]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [tableSearch, pageSize, items.length]);
+
+  const totalItems = filteredItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, safePage, pageSize]);
+
+  const rangeStart = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(totalItems, safePage * pageSize);
+
   const hasTableSearch = Boolean(tableSearch.trim());
 
   const parsedLimit = Number.parseInt(exportLimitInput, 10);
@@ -403,7 +409,7 @@ const canDelete = useMemo(
             h1 { margin: 0 0 6px; font-size: 20px; }
             .meta { margin-bottom: 16px; font-size: 12px; color: #475569; }
             table { width: 100%; border-collapse: collapse; font-size: 11px; }
-            th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+            th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; overflow-wrap: anywhere; }
             th { background: #f1f5f9; }
             @media print { body { padding: 0; } }
           </style>
@@ -476,18 +482,9 @@ const canDelete = useMemo(
     lang === 'en' ? 'Search in warehouse' : 'Recherche dans entrepôt';
 
   return (
-    <section style={{ width: '100%', padding: 16, boxSizing: 'border-box' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          marginBottom: 12
-        }}
-      >
-        <div>
+    <section className="cargo-crud-section">
+      <div className="cargo-crud-toolbar">
+        <div className="cargo-crud-heading">
           {(resource === 'warehouses' || resource === 'shipps') && onNavigate && (
             <div style={{ marginBottom: 6 }}>
               <button
@@ -507,20 +504,11 @@ const canDelete = useMemo(
               </button>
             </div>
           )}
-          <h2 style={{ margin: 0 }}>{pageTitle}</h2>
+          <h2 className="cargo-crud-title">{pageTitle}</h2>
         </div>
 
-        {/* Champ de recherche commun + limite d'export modifiable */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            flex: '1 1 360px',
-            maxWidth: 660
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="cargo-search-block">
+          <div className="cargo-search-row">
             <input
               type="search"
               value={tableSearch}
@@ -595,14 +583,7 @@ const canDelete = useMemo(
           )}
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            flexWrap: 'wrap'
-          }}
-        >
+        <div className="cargo-crud-actions">
           <button
             type="button"
             onClick={openAddModal}
@@ -647,72 +628,120 @@ const canDelete = useMemo(
       {loading ? (
         <p>{t.loading}</p>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table
-            className="cargo-table"
-            border="1"
-            cellPadding="8"
-            cellSpacing="0"
-            style={{ width: '100%', borderCollapse: 'collapse' }}
-          >
-            <thead>
-              <tr>
-                {showIdColumn && <th>{idField}</th>}
-                {fields.map((f) => (
-                  <th key={f.name}>{getFieldLabel(f)}</th>
+        <>
+          <div className="cargo-pagination-bar cargo-pagination-bar--top">
+            <div className="cargo-pagination-controls">
+              <label
+                htmlFor={`page-size-top-${resource}`}
+                className="cargo-pagination-label"
+              >
+                {lang === 'en' ? 'Rows:' : 'Lignes :'}
+              </label>
+              <select
+                id={`page-size-top-${resource}`}
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="cargo-pagination-select"
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
                 ))}
-                <th>{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.length === 0 ? (
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                style={modalStyles.clearSearchButton}
+              >
+                {lang === 'en' ? 'Previous' : 'Précédent'}
+              </button>
+
+              <span className="cargo-pagination-page">
+                {safePage} / {totalPages}
+              </span>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
+                disabled={safePage >= totalPages}
+                style={modalStyles.clearSearchButton}
+              >
+                {lang === 'en' ? 'Next' : 'Suivant'}
+              </button>
+            </div>
+
+            <div className="cargo-pagination-summary">
+              {lang === 'en'
+                ? `Showing ${rangeStart}-${rangeEnd} of ${totalItems}`
+                : `Affichage ${rangeStart}-${rangeEnd} sur ${totalItems}`}
+            </div>
+          </div>
+
+          <div className="cargo-table-wrap">
+            <table className="cargo-table">
+              <thead>
                 <tr>
-                  <td colSpan={fields.length + (showIdColumn ? 2 : 1)}>
-                    {tableSearch.trim()
-                      ? lang === 'en'
-                        ? 'No matching records found.'
-                        : 'Aucun résultat correspondant à la recherche.'
-                      : t.noRecords}
-                  </td>
+                  {showIdColumn && <th>{idField}</th>}
+                  {fields.map((f) => (
+                    <th key={f.name}>{getFieldLabel(f)}</th>
+                  ))}
+                  <th>{t.actions}</th>
                 </tr>
-              ) : (
-                filteredItems.map((item) => (
-                  <tr key={item[idField]}>
-                    {showIdColumn && <td>{item[idField]}</td>}
-                    {fields.map((f) => (
-                      <td key={f.name}>{formatCellValue(f, item[f.name])}</td>
-                    ))}
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleEdit(item)}
-                        style={modalStyles.editButton}
-                        title={t.editButton}
-                        aria-label={t.editButton}
-                      >
-                        <EditIcon size={15} />
-                      </button>
-                      {canDelete && (
-                        <>
-                          {' '}
-                          <button
-                            type="button"
-                            onClick={() => requestDelete(item)}
-                            style={modalStyles.deleteButton}
-                            title={t.deleteButton}
-                            aria-label={t.deleteButton}
-                          >
-                            <DeleteIcon size={15} />
-                          </button>
-                        </>
-                      )}
+              </thead>
+              <tbody>
+                {paginatedItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={fields.length + (showIdColumn ? 2 : 1)}>
+                      {tableSearch.trim()
+                        ? lang === 'en'
+                          ? 'No matching records found.'
+                          : 'Aucun résultat correspondant à la recherche.'
+                        : t.noRecords}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  paginatedItems.map((item) => (
+                    <tr key={item[idField]}>
+                      {showIdColumn && <td>{item[idField]}</td>}
+                      {fields.map((f) => (
+                        <td key={f.name}>{formatCellValue(f, item[f.name])}</td>
+                      ))}
+                      <td className="cargo-actions-cell">
+                        <div className="cargo-actions-group">
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(item)}
+                            style={modalStyles.editButton}
+                            title={t.editButton}
+                            aria-label={t.editButton}
+                          >
+                            <EditIcon size={15} />
+                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => requestDelete(item)}
+                              style={modalStyles.deleteButton}
+                              title={t.deleteButton}
+                              aria-label={t.deleteButton}
+                            >
+                              <DeleteIcon size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {isModalOpen && (
@@ -932,6 +961,8 @@ const modalStyles = {
     cursor: 'pointer'
   },
   tableSearchInput: {
+    flex: '1 1 200px',
+    minWidth: 0,
     width: '100%',
     padding: '8px 12px',
     borderRadius: 6,
@@ -948,8 +979,7 @@ const modalStyles = {
   limitLabel: {
     fontSize: 12,
     fontWeight: 600,
-    color: '#334155',
-    whiteSpace: 'nowrap'
+    color: '#334155'
   },
   limitInput: {
     width: 72,
@@ -960,7 +990,6 @@ const modalStyles = {
     boxSizing: 'border-box'
   },
   searchCountBadge: {
-    whiteSpace: 'nowrap',
     backgroundColor: '#eff6ff',
     color: '#1e3a8a',
     border: '1px solid #bfdbfe',
@@ -1069,8 +1098,8 @@ const modalStyles = {
     color: '#064e3b',
     border: '1px solid #4ade80',
     borderRadius: 6,
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1078,12 +1107,12 @@ const modalStyles = {
     cursor: 'pointer'
   },
   deleteButton: {
-    backgroundColor: '#f59e0b',
-    color: '#ffffff',
-    border: '1px solid #d97706',
+    backgroundColor: '#fecaca',
+    color: '#7f1d1d',
+    border: '1px solid #f87171',
     borderRadius: 6,
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',

@@ -8,6 +8,167 @@ import { ManagerUsersPage } from './pages/ManagerUsersPage';
 import { useLanguage } from './context/LanguageContext';
 import { AppSettingsProvider, useAppSettings } from './context/AppSettingsContext';
 
+const RESPONSIVE_TABLE_CSS = `
+  .cargo-page-panel {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    background: #f1f5f9;
+    border: 1px solid #94a3b8;
+    border-radius: 10px;
+    box-sizing: border-box;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cargo-page-panel table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: clamp(0.65rem, 1.05vw, 0.875rem);
+    line-height: 1.25;
+  }
+
+  .cargo-page-panel th,
+  .cargo-page-panel td {
+    padding: clamp(0.25rem, 0.65vw, 0.55rem) clamp(0.3rem, 0.7vw, 0.65rem);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: normal;
+    vertical-align: top;
+    border: 1px solid #cbd5e1;
+  }
+
+  .cargo-page-panel th {
+    background: #e2e8f0;
+    color: #0f172a;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  @media (max-width: 768px) {
+    .cargo-page-panel table {
+      font-size: clamp(0.58rem, 2.2vw, 0.75rem);
+    }
+    .cargo-page-panel th,
+    .cargo-page-panel td {
+      padding: 0.25rem 0.28rem;
+    }
+  }
+
+  .cargo-crud-section {
+    width: 100%;
+    min-width: 0;
+    padding: clamp(8px, 2vw, 16px);
+    box-sizing: border-box;
+  }
+
+  .cargo-crud-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .cargo-crud-heading {
+    min-width: 0;
+  }
+
+  .cargo-crud-title {
+    margin: 0;
+    font-size: clamp(1.05rem, 2vw, 1.35rem);
+    color: #0f172a;
+  }
+
+  .cargo-search-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 320px;
+    max-width: 660px;
+    min-width: 0;
+  }
+
+  .cargo-search-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .cargo-crud-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cargo-pagination-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .cargo-pagination-bar--top {
+    justify-content: flex-start;
+  }
+
+  .cargo-pagination-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cargo-pagination-label {
+    font-size: 12px;
+    color: #334155;
+    font-weight: 600;
+  }
+
+  .cargo-pagination-select {
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    font-size: 12.5px;
+  }
+
+  .cargo-pagination-page {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  .cargo-pagination-summary {
+    font-size: 12.5px;
+    color: #334155;
+  }
+
+  .cargo-table-wrap {
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cargo-actions-cell {
+    width: 76px;
+  }
+
+  .cargo-actions-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+`;
 const ENTITIES = {
   warehouses: {
     resource: 'warehouses',
@@ -83,7 +244,6 @@ const ENTITIES = {
   //   ]
   // }
 };
-
 function readStoredUser() {
   try {
     const saved = localStorage.getItem('cargo_logistic_user');
@@ -192,6 +352,7 @@ function AppContent({ user, onLoginSuccess, onLogout }) {
 
   return (
     <main style={styles.appShell}>
+      <style>{RESPONSIVE_TABLE_CSS}</style>
       <AppHeader
         user={user}
         entities={headerEntities}
@@ -201,7 +362,7 @@ function AppContent({ user, onLoginSuccess, onLogout }) {
       />
 
       <div style={styles.pageContentWrapper}>
-        <div style={styles.pagePanel}>
+        <div className="cargo-page-panel">
           {safeActiveKey === 'admin' && isAdmin ? (
             <AdminSettingsPage />
           ) : safeActiveKey === 'team' && (isManager || isAdmin) ? (
@@ -246,11 +407,12 @@ export default function App() {
 
 const styles = {
   appShell: {
-    height: '100vh',
+    minHeight: '100dvh',
     width: '100%',
+    maxWidth: '100vw',
     display: 'flex',
     flexDirection: 'column',
-    overflow: 'hidden',
+    overflowX: 'hidden',
     background: '#e2e8f0',
     fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     boxSizing: 'border-box'
@@ -258,16 +420,11 @@ const styles = {
   pageContentWrapper: {
     flex: 1,
     minHeight: 0,
+    minWidth: 0,
     width: '100%',
-    padding: 16,
+    padding: 'clamp(8px, 2vw, 16px)',
     overflowY: 'auto',
-    boxSizing: 'border-box'
-  },
-  pagePanel: {
-    width: '100%',
-    background: '#f1f5f9',
-    border: '1px solid #94a3b8',
-    borderRadius: 10,
+    overflowX: 'hidden',
     boxSizing: 'border-box'
   }
 };
