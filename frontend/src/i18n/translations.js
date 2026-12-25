@@ -85,6 +85,7 @@ export const translations = {
           LOCATION: 'Emplacement',
           TYPEPACKED: 'Type de colisage',
           STATUS: 'Statut',
+          DESTINATION: 'Destination',
           OBSERVATION: 'Observation'
         }
       },
@@ -101,7 +102,8 @@ export const translations = {
           UNIT: 'Unité',
           LOCATION: 'Emplacement',
           TYPEPACKED: 'Type de colisage',
-          STATUS: 'Statut',
+          STATUS: 'Statut',          
+          DESTINATION: 'Destination',
           OBSERVATION: 'Observation'
         }
       },
@@ -216,6 +218,7 @@ export const translations = {
           LOCATION: 'Location',
           TYPEPACKED: 'Packing Type',
           STATUS: 'Status',
+          DESTINATION: 'Destination',
           OBSERVATION: 'Observation'
         }
       },
@@ -233,6 +236,7 @@ export const translations = {
           LOCATION: 'Location',
           TYPEPACKED: 'Packing Type',
           STATUS: 'Status',
+          DESTINATION: 'Destination',
           OBSERVATION: 'Observation'
         }
       },

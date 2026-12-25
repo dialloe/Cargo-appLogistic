@@ -1,0 +1,90 @@
+USE WebApplicationTrade;
+GO
+
+-- 1. Tri principal / chargement initial (clés légères uniquement)
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_Warehouse_DateReception_Id'
+      AND object_id = OBJECT_ID(N'dbo.Warehouse')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_Warehouse_DateReception_Id
+    ON dbo.Warehouse (DATERECEPTION DESC, WarehouseId DESC)
+    INCLUDE (RECEIPTNUMBER, CUSTOMERNAME, CUSTOMERTEL, SUPPLIERTEL, QUANTITY, UNIT, LOCATION, STATUS);
+END
+GO
+
+-- 2. Recherche par N° de reçu (si RECEIPTNUMBER n'est pas (max)/text)
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_Warehouse_ReceiptNumber'
+      AND object_id = OBJECT_ID(N'dbo.Warehouse')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_Warehouse_ReceiptNumber
+    ON dbo.Warehouse (RECEIPTNUMBER)
+    INCLUDE (DATERECEPTION, CUSTOMERNAME, CUSTOMERTEL, STATUS, LOCATION);
+END
+GO
+
+USE WebApplicationTrade;
+GO
+
+-- 1. Tri / chargement principal par ShippId
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_Shipp_Id_Desc'
+      AND object_id = OBJECT_ID(N'dbo.Shipp')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_Shipp_Id_Desc
+    ON dbo.Shipp (ShippId DESC)
+    INCLUDE (RECEIPTNUMBER, CTNNUMBER, QTE, UNIT, STATUS, VALUE, TYPEPACKED, CUSTOMERNAME, CUSTOMERTEL);
+END
+GO
+
+-- 2. Recherche par N° de reçu
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_Shipp_ReceiptNumber'
+      AND object_id = OBJECT_ID(N'dbo.Shipp')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_Shipp_ReceiptNumber
+    ON dbo.Shipp (RECEIPTNUMBER)
+    INCLUDE (CTNNUMBER, STATUS, CUSTOMERNAME, CUSTOMERTEL, QTE);
+END
+GO
+
+-- 3. Variante pour CTNNUMBER : uniquement si le type n'est pas text/ntext
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_Shipp_CtnNumber_Incl'
+      AND object_id = OBJECT_ID(N'dbo.Shipp')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_Shipp_CtnNumber_Incl
+    ON dbo.Shipp (ShippId DESC)
+    INCLUDE (CTNNUMBER, RECEIPTNUMBER, STATUS, CUSTOMERNAME, QTE);
+END
+GO
+USE WebApplicationTrade;
+GO
+
+IF COL_LENGTH(N'dbo.Warehouse', N'Destination') IS NULL
+BEGIN
+    ALTER TABLE dbo.Warehouse
+    ADD DESTINATION NVARCHAR(150) NULL;
+END
+GO
+
+USE WebApplicationTrade;
+GO
+IF COL_LENGTH(N'dbo.WarehouseArchive', N'Destination') IS NULL
+BEGIN
+    ALTER TABLE dbo.Warehouse
+    ADD DESTINATION NVARCHAR(150) NULL;
+END
+GO
+
+Comment ajouter page et pageSize dans la route Express /api/warehouses avec OFFSET/FETCH sur SQL Server ?

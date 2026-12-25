@@ -36,7 +36,8 @@ const RESPONSIVE_TABLE_CSS = `
     overflow-wrap: anywhere;
     word-break: break-word;
     white-space: normal;
-    vertical-align: top;
+    vertical-align: middle; /* centrage vertical dans les cellules */
+    text-align: center;     /* centrage horizontal du texte et des en-têtes */
     border: 1px solid #cbd5e1;
   }
 
@@ -44,7 +45,7 @@ const RESPONSIVE_TABLE_CSS = `
     background: #e2e8f0;
     color: #0f172a;
     font-weight: 700;
-    text-align: left;
+    text-align: center;
   }
 
   @media (max-width: 768px) {
@@ -157,9 +158,11 @@ const RESPONSIVE_TABLE_CSS = `
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
-
+    
   .cargo-actions-cell {
-    width: 76px;
+    width: 84px;
+    text-align: center;
+    vertical-align: middle;
   }
 
   .cargo-actions-group {
@@ -167,7 +170,9 @@ const RESPONSIVE_TABLE_CSS = `
     flex-wrap: wrap;
     gap: 4px;
     align-items: center;
+    justify-content: center; /* centre les boutons Modifier / Supprimer */
   }
+ 
 `;
 const ENTITIES = {
   warehouses: {
@@ -186,6 +191,7 @@ const ENTITIES = {
       { name: 'LOCATION', label: 'Emplacement' },
       { name: 'TYPEPACKED', label: 'Type de colisage' },
       { name: 'STATUS', label: 'Statut' },
+      { name: 'DESTINATION', label: 'Destination' },
       { name: 'OBSERVATION', label: 'Observation' }
     ]
   },
@@ -207,6 +213,7 @@ const ENTITIES = {
       { name: 'DESCRIPTION', label: 'Description' }
     ]
   }
+
   // assignes: {
   //   resource: 'assignes',
   //   idField: 'AssigneId',
@@ -244,6 +251,7 @@ const ENTITIES = {
   //   ]
   // }
 };
+
 function readStoredUser() {
   try {
     const saved = localStorage.getItem('cargo_logistic_user');
