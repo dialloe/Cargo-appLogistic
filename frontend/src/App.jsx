@@ -191,7 +191,7 @@ const ENTITIES = {
       { name: 'LOCATION', label: 'Emplacement' },
       { name: 'TYPEPACKED', label: 'Type de colisage' },
       { name: 'STATUS', label: 'Statut' },
-      { name: 'DESTINATION', label: 'Destination' },
+      { name: 'DESTINATION',  label: 'Destination' },
       { name: 'OBSERVATION', label: 'Observation' }
     ]
   },

@@ -85,7 +85,7 @@ export const translations = {
           LOCATION: 'Emplacement',
           TYPEPACKED: 'Type de colisage',
           STATUS: 'Statut',
-          DESTINATION: 'Destination',
+          DESTINATION: 'Destination' ,
           OBSERVATION: 'Observation'
         }
       },
